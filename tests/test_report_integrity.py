@@ -10,6 +10,7 @@ Tests for check_content_integrity, apply_placeholder_fill, and retry/placeholder
 import json
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 
@@ -489,6 +490,72 @@ class TestApplyPlaceholderFill(unittest.TestCase):
 
 class TestIntegrityRetryPrompt(unittest.TestCase):
     """Retry prompt construction tests."""
+
+    def test_news_prompt_requires_nested_text_only_with_hits(self) -> None:
+        with patch.object(GeminiAnalyzer, "_init_litellm", return_value=None):
+            analyzer = GeminiAnalyzer()
+        for lang in ("zh", "en", "ko"):
+            context = {"code": "TEST"}
+            prompt = analyzer._format_prompt(context, "Example", "No results", report_language=lang)
+            self.assertNotIn("dashboard.intelligence.sentiment_summary", prompt)
+            context["has_search_results"] = True
+            prompt = analyzer._format_prompt(context, "Example", "2026-01-01 News", report_language=lang)
+            self.assertIn("dashboard.intelligence.latest_news", prompt)
+            self.assertIn("dashboard.intelligence.sentiment_summary", prompt)
+
+    def test_news_retry_and_fallback_only_with_search_hits(self) -> None:
+        from src.analyzer import GenerationError
+
+        with patch.object(GeminiAnalyzer, "_init_litellm", return_value=None):
+            analyzer = GeminiAnalyzer()
+        analyzer._config_override = SimpleNamespace(
+            gemini_request_delay=0, report_language="zh", litellm_model="provider/primary",
+            llm_temperature=0.2, report_integrity_enabled=True, report_integrity_retry=1,
+        )
+        data = dict(
+            sentiment_score=50, operation_advice="观望", decision_type="hold", analysis_summary="摘要",
+            dashboard=dict(core_conclusion=dict(one_sentence="观望"), intelligence=dict(risk_alerts=[]),
+                           battle_plan=dict(sniper_points=dict(stop_loss="100"))),
+        )
+        first = json.dumps(data)
+        intel = data["dashboard"]["intelligence"]
+        intel.update(latest_news=["2026-01-01 新闻"], sentiment_summary=" ")
+        malformed = json.dumps(data)
+        intel.update(latest_news="2026-01-01 新闻", sentiment_summary="证据有限")
+        complete = json.dumps(data)
+
+        def generate(prompt, config, *, response_validator, **kwargs):
+            if "dashboard.intelligence.latest_news" not in prompt:
+                response_validator(first)
+                return first, "primary", {}
+            self.assertIn("dashboard.intelligence.sentiment_summary", prompt)
+            for reply in (first, malformed):
+                with self.assertRaises(GenerationError) as error:
+                    response_validator(reply)
+                self.assertTrue(error.exception.fallbackable)
+            response_validator(complete)
+            return complete, "backup", {}
+
+        with patch.object(analyzer, "is_available", return_value=True), \
+             patch.object(analyzer, "_get_analysis_system_prompt", return_value="system"), \
+             patch.object(analyzer, "_format_prompt", return_value="base"), \
+             patch.object(analyzer, "_call_litellm", side_effect=generate) as call, \
+             patch.object(analyzer, "_build_market_snapshot", return_value={}), \
+             patch("src.analyzer.persist_llm_usage"):
+            context = {"code": "TEST", "stock_name": "Example"}
+            result = analyzer.analyze(context, news_context="未找到相关信息")
+            self.assertEqual(call.call_count, 1)
+            self.assertNotIn("latest_news", result.dashboard["intelligence"])
+            context["has_search_results"] = True
+            result = analyzer.analyze(context, news_context="2026-01-01 新闻")
+            self.assertEqual(call.call_count, 3)
+            self.assertEqual(result.model_used, "backup")
+            self.assertEqual(result.dashboard["intelligence"], intel)
+            analyzer._config_override.report_integrity_retry = 0
+            result = analyzer.analyze(context, news_context="2026-01-01 新闻")
+            self.assertEqual(call.call_count, 4)
+            for key in ("latest_news", "sentiment_summary"):
+                self.assertIn("模型未提供", result.dashboard["intelligence"][key])
 
     def test_retry_prompt_includes_previous_response(self) -> None:
         """Retry prompt should carry previous response so补全是增量的。"""

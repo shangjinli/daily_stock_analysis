@@ -1222,6 +1222,9 @@ class StockAnalysisPipeline:
                 portfolio_context=portfolio_context,
             )
             enhanced_context["market_phase_context"] = market_phase_context_dict
+            # Zero-hit searches also produce a nonempty formatted context.
+            if news_evidence_present(news_result_count):
+                enhanced_context["has_search_results"] = True
             self._attach_daily_market_context(
                 enhanced_context,
                 daily_market_context,

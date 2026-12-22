@@ -416,6 +416,17 @@ class _AllModelsFailedError(Exception):
 from src.utils.data_processing import normalize_report_signal_attribution
 
 
+def _missing_news_fields(dashboard: Any) -> List[str]:
+    """Only the nested string fields are rendered as news and sentiment."""
+    intel = dashboard.get("intelligence") if isinstance(dashboard, dict) else None
+    intel = intel if isinstance(intel, dict) else {}
+    return [
+        f"dashboard.intelligence.{key}"
+        for key in ("latest_news", "sentiment_summary")
+        if not isinstance(intel.get(key), str) or not intel[key].strip()
+    ]
+
+
 def check_content_integrity(
     result: "AnalysisResult",
     *,
@@ -568,14 +579,24 @@ def apply_placeholder_fill(result: "AnalysisResult", missing_fields: List[str]) 
             )
             if _is_blank_text(core.get("one_sentence")):
                 result.dashboard["core_conclusion"]["one_sentence"] = fallback_sentence
-        elif field == "dashboard.intelligence.risk_alerts":
-            if not result.dashboard:
+        elif field in ("dashboard.intelligence.risk_alerts", "dashboard.intelligence.latest_news",
+                       "dashboard.intelligence.sentiment_summary"):
+            if not isinstance(result.dashboard, dict):
                 result.dashboard = {}
             intelligence = result.dashboard.get("intelligence")
             if not isinstance(intelligence, dict):
                 intelligence = {}
                 result.dashboard["intelligence"] = intelligence
-            if _is_invalid_risk_alerts(intelligence.get("risk_alerts")):
+            key = field.rsplit(".", 1)[1]
+            if key != "risk_alerts":
+                if _is_blank_text(intelligence.get(key)):
+                    intelligence[key] = _localized_text(
+                        report_language,
+                        zh="本次检索有结果，但模型未提供可用摘要，请核对原始消息。",
+                        en="Search returned results, but the model provided no usable summary. Check the sources.",
+                        ko="검색 결과가 있지만 모델이 유효한 요약을 제공하지 않았습니다. 원문을 확인하세요.",
+                    )
+            elif _is_invalid_risk_alerts(intelligence.get("risk_alerts")):
                 risk_warning_values = _normalize_risk_warning_values(result.risk_warning)
                 intelligence["risk_alerts"] = risk_warning_values
         elif field == "dashboard.battle_plan.sniper_points.stop_loss":
@@ -5008,6 +5029,9 @@ Output strictly in the following JSON format. This is a complete Decision Dashbo
             current_prompt = prompt
             retry_count = 0
             max_retries = config.report_integrity_retry if config.report_integrity_enabled else 0
+            require_news = bool(
+                config.report_integrity_enabled and news_context and context.get("has_search_results")
+            )
 
             while True:
                 start_time = time.time()
@@ -5019,7 +5043,12 @@ Output strictly in the following JSON format. This is a complete Decision Dashbo
                             system_prompt=system_prompt,
                             stream=True,
                             stream_progress_callback=stream_progress_callback,
-                            response_validator=self._validate_json_response,
+                            # Give the primary model a completion retry before switching models.
+                            response_validator=(
+                                self._validate_news_response
+                                if require_news and retry_count > 0 and retry_count == max_retries
+                                else self._validate_json_response
+                            ),
                             audit_context=legacy_audit_context,
                         )
                     except _AllModelsFailedError as exc:
@@ -5079,7 +5108,9 @@ Output strictly in the following JSON format. This is a complete Decision Dashbo
                     result,
                     require_phase_decision=require_phase_decision,
                 )
-                if pass_integrity:
+                if require_news:
+                    missing_fields.extend(_missing_news_fields(result.dashboard))
+                if pass_integrity and not missing_fields:
                     break
                 if retry_count < max_retries:
                     current_prompt = self._build_integrity_retry_prompt(
@@ -5990,8 +6021,25 @@ Output the complete Decision Dashboard in JSON format."""
 - 当数据缺失时，请使用中文直接说明“{no_data_text}，无法判断”。
 """
         
+        if news_context and context.get("has_search_results"):
+            prompt += (
+                "\n\nKeep the full system JSON schema, including operation_advice, trend_prediction, "
+                "analysis_summary, data_sources and dashboard. Nest core_conclusion, phase_decision, "
+                "battle_plan and intelligence INSIDE dashboard. Use an object for phase_context. "
+                "dashboard.intelligence.latest_news must be a single string summarizing only eligible "
+                "dated items (YYYY-MM-DD). dashboard.intelligence.sentiment_summary must be a separate "
+                "string. No lists or objects for these two fields. If evidence is insufficient, say so "
+                "in the report language. Never invent news or dates. Keep action consistent with the conclusion."
+            ) if english else (
+                "\n\n严格按系统给定的完整 JSON 结构输出，保留 operation_advice、trend_prediction、"
+                "analysis_summary、data_sources 和 dashboard，操作与结论保持一致。"
+                "core_conclusion、phase_decision、battle_plan、intelligence 均嵌套于 dashboard，"
+                "phase_context 用对象。dashboard.intelligence.latest_news 用一个中文字符串概括"
+                "符合时间规则的消息，逐条附 YYYY-MM-DD 日期。dashboard.intelligence.sentiment_summary "
+                "用另一个中文字符串概括舆情。两者不可用数组或对象。证据不足时如实说明，禁止编造消息或日期。"
+            )
         return prompt
-    
+
     def _format_volume(self, volume: Optional[float], report_language: str = "zh") -> str:
         """格式化成交量显示"""
         if volume is None:
@@ -6152,6 +6200,8 @@ Output the complete Decision Dashboard in JSON format."""
                     lines.append("- analysis_summary: concise analysis summary")
                 elif f == "dashboard.core_conclusion.one_sentence":
                     lines.append("- dashboard.core_conclusion.one_sentence: one-line decision")
+                elif f in ("dashboard.intelligence.latest_news", "dashboard.intelligence.sentiment_summary"):
+                    lines.append(f"- {f}: nonempty string based on the supplied evidence, not an array or object")
                 elif f == "dashboard.intelligence.risk_alerts":
                     lines.append("- dashboard.intelligence.risk_alerts: risk alert list (can be empty)")
                 elif f == "dashboard.battle_plan.sniper_points.stop_loss":
@@ -6182,6 +6232,8 @@ Output the complete Decision Dashboard in JSON format."""
                 lines.append("- analysis_summary: 综合分析摘要")
             elif f == "dashboard.core_conclusion.one_sentence":
                 lines.append("- dashboard.core_conclusion.one_sentence: 一句话决策")
+            elif f in ("dashboard.intelligence.latest_news", "dashboard.intelligence.sentiment_summary"):
+                lines.append(f"- {f}: 根据输入证据填写非空字符串，不要使用数组或对象，证据不足时如实说明")
             elif f == "dashboard.intelligence.risk_alerts":
                 lines.append("- dashboard.intelligence.risk_alerts: 风险警报列表（可为空数组）")
             elif f == "dashboard.battle_plan.sniper_points.stop_loss":
@@ -6491,7 +6543,10 @@ Output the complete Decision Dashboard in JSON format."""
         
         return json_str
 
-    def _validate_json_response(self, text: str) -> None:
+    def _validate_news_response(self, text: str) -> None:
+        self._validate_json_response(text, require_news=True)
+
+    def _validate_json_response(self, text: str, *, require_news: bool = False) -> None:
         """Validate that *text* contains one parser-compatible JSON object.
 
         Used as the ``response_validator`` argument to :meth:`_call_litellm` so
@@ -6530,6 +6585,12 @@ Output the complete Decision Dashboard in JSON format."""
             ) from exc
 
         self._validate_analysis_minimal_contract(data)
+        if require_news and _missing_news_fields(data.get("dashboard")):
+            raise self._generation_validation_error(
+                GenerationErrorCode.SCHEMA_VALIDATION_FAILED,
+                reason="missing_news_fields",
+                message="Missing or malformed dashboard news or sentiment",
+            )
     
     def _parse_text_response(
         self, 
