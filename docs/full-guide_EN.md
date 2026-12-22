@@ -206,7 +206,7 @@ To get started quickly, you need at minimum:
 
 ### 5. Done!
 
-Default schedule: Every weekday at **18:00 (Beijing Time)** automatic execution.
+This fork runs at **07:00 Beijing time from Tuesday to Saturday** (23:00 UTC from Monday to Friday), after the US market close.
 
 ---
 
@@ -880,13 +880,14 @@ Edit `.github/workflows/00-daily-analysis.yml`:
 ```yaml
 schedule:
   # UTC time, Beijing time = UTC + 8
-  - cron: '0 10 * * 1-5'   # Monday to Friday 18:00 (Beijing Time)
+  - cron: '0 23 * * 1-5'   # Tuesday to Saturday 07:00 Beijing time, after the US market close
 ```
 
 Common time reference:
 
 | Beijing Time | UTC cron expression |
 |---------|----------------|
+| Tuesday to Saturday 07:00 | `'0 23 * * 1-5'` |
 | 09:30 | `'30 1 * * 1-5'` |
 | 12:00 | `'0 4 * * 1-5'` |
 | 15:00 | `'0 7 * * 1-5'` |
