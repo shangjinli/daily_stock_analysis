@@ -615,9 +615,8 @@ jobs:
         if: always()
         with:
           name: analysis-reports-${{ github.run_number }}
-          path: |
-            reports/
-            logs/
+          # 原始日志可能包含收件地址，只发布报告。
+          path: reports/
           retention-days: 30
       
       - name: 显示运行结果

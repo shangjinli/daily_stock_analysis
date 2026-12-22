@@ -235,6 +235,8 @@ daily_stock_analysis/
 
 本 Fork 在**西雅图时间每天 09:00** 自动执行，含周末和休市日。
 
+配置 Gmail 自发自收时，将发件地址和应用专用密码分别存入仓库 Secrets 的 `EMAIL_SENDER` 和 `EMAIL_PASSWORD`，留空 `EMAIL_RECEIVERS`。运行页的 Artifacts 只保留报告 30 天，不打包可能含收件地址的原始日志。
+
 ---
 
 ## 环境变量完整列表

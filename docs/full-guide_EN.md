@@ -208,6 +208,8 @@ To get started quickly, you need at minimum:
 
 This fork runs **every day at 09:00 Seattle time**, including weekends and market holidays.
 
+To send reports to your own Gmail inbox, store your address and app password in the repository secrets `EMAIL_SENDER` and `EMAIL_PASSWORD`. Leave `EMAIL_RECEIVERS` unset. The workflow keeps reports for 30 days and excludes raw logs from artifacts because they may contain recipient addresses.
+
 ---
 
 ## Complete Environment Variables List
