@@ -206,7 +206,7 @@ To get started quickly, you need at minimum:
 
 ### 5. Done!
 
-This fork runs at **07:00 Beijing time from Tuesday to Saturday** (23:00 UTC from Monday to Friday), after the US market close.
+This fork runs **every day at 09:00 Seattle time**, including weekends and market holidays.
 
 ---
 
@@ -879,15 +879,14 @@ Edit `.github/workflows/00-daily-analysis.yml`:
 
 ```yaml
 schedule:
-  # UTC time, Beijing time = UTC + 8
-  - cron: '0 23 * * 1-5'   # Tuesday to Saturday 07:00 Beijing time, after the US market close
+  - cron: '0 9 * * *'
+    timezone: 'America/Los_Angeles'
 ```
 
-Common time reference:
+Scheduled runs use `--force-run` to skip trading-day checks. Seattle 09:00 corresponds to 16:00 UTC during daylight saving time and 17:00 UTC during standard time. The UTC examples below apply only when you omit `timezone`.
 
 | Beijing Time | UTC cron expression |
 |---------|----------------|
-| Tuesday to Saturday 07:00 | `'0 23 * * 1-5'` |
 | 09:30 | `'30 1 * * 1-5'` |
 | 12:00 | `'0 4 * * 1-5'` |
 | 15:00 | `'0 7 * * 1-5'` |

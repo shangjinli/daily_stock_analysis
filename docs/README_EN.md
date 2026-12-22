@@ -159,7 +159,7 @@ Open the `Actions` tab and click `I understand my workflows, go ahead and enable
 
 #### Done
 
-This fork runs at 07:00 Beijing time from Tuesday to Saturday (23:00 UTC from Monday to Friday, after the US market close) and skips non-trading days. Forced runs, trading-day checks, and resume rules are covered in the [Full Guide](./full-guide_EN.md#scheduled-task-configuration).
+This fork runs every day at 09:00 Seattle time, including weekends and market holidays. See the [Full Guide](./full-guide_EN.md#scheduled-task-configuration) for trading-day checks on manual runs.
 
 ### Option 2: Local / Docker Deployment
 
