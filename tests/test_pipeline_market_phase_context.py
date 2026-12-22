@@ -106,6 +106,26 @@ def _make_pipeline(*, agent_mode: bool = False, save_context_snapshot: bool = Tr
 
 
 class PipelineMarketPhaseContextTestCase(unittest.TestCase):
+    def test_us_feed_reaches_analyzer_and_storage_without_search_keys(self):
+        from src.search_service import SearchResult, SearchResponse, SearchService
+
+        pipeline = _make_pipeline()
+        pipeline.config.enable_us_news_fallback = True
+        pipeline.config.get_effective_news_window_days = lambda: 3
+        pipeline.search_service = SearchService()
+        pipeline.fetcher_manager.get_stock_name.return_value = "Apple"
+        pipeline.db.get_analysis_context.return_value.update(code="AAPL", stock_name="Apple")
+        response = SearchResponse("Apple", [
+            SearchResult("Apple updates guidance", "Quarterly update", "https://example.org", "Wire", "2026-03-26")
+        ], "Yahoo Finance")
+        with patch("src.core.pipeline.fetch_us_news", return_value=response) as feed:
+            result = pipeline.analyze_stock("AAPL", ReportType.SIMPLE, "q-us-news")
+        feed.assert_called_once_with(3, "AAPL", "Apple")
+        self.assertEqual(result.news_result_count, 1)
+        self.assertTrue(result.news_evidence_present)
+        self.assertIn("【Wire】Apple updates guidance", pipeline.analyzer.analyze.call_args.kwargs["news_context"])
+        pipeline.db.save_news_intel.assert_called_once()
+
     def test_frozen_us_session_uses_only_already_cached_partial_row_when_quote_fails(self):
         from datetime import timedelta
         from zoneinfo import ZoneInfo

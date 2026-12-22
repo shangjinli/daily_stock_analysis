@@ -235,6 +235,8 @@ daily_stock_analysis/
 
 本 Fork 在**西雅图时间每天 09:00** 自动执行，含周末和休市日。
 
+本 Fork 的每日工作流默认启用 `ENABLE_US_NEWS_FALLBACK`，可将同名仓库变量设为 `false` 关闭。其他环境默认关闭。常规美股分析没有近期新闻或美股复盘没有检索结果时，先按代码向 Yahoo Finance 查询，缺少有效结果时再按公开公司名称、代码或市场关键词查询 Google News RSS。无需额外密钥。沿用新闻时效窗口（默认 3 天），每个标的最多 4 条，大盘最多 6 条。RSS 仅提供标题，不能据此推断报道细节。行情、筹码、社交舆情和研报数据仍取决于独立数据源。
+
 配置 Gmail 自发自收时，将发件地址和应用专用密码分别存入仓库 Secrets 的 `EMAIL_SENDER` 和 `EMAIL_PASSWORD`，留空 `EMAIL_RECEIVERS`。运行页的 Artifacts 只保留报告 30 天，不打包可能含收件地址的原始日志。
 
 ---

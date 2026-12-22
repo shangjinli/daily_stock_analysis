@@ -25,6 +25,7 @@ from src.agent.provider_trace import resolved_model_provider_identity
 from src.config import get_config
 from src.report_language import normalize_report_language
 from src.search_service import SearchService
+from src.services.us_news import fetch_us_news
 from src.core.market_profile import get_profile, MarketProfile
 from src.core.market_strategy import get_market_strategy_blueprint
 from src.core.trading_calendar import get_market_now
@@ -954,7 +955,8 @@ Focus on index trend, liquidity, and sector rotation to shape the next-session t
         Returns:
             新闻列表
         """
-        if not self.search_service:
+        use_us_feed = self.region == "us" and getattr(self.config, "enable_us_news_fallback", False) is True
+        if not self.search_service and not use_us_feed:
             logger.warning(
                 "[Market] %s action=search_market_news status=skipped reason=no_search_service",
                 self._log_context(),
@@ -981,6 +983,8 @@ Focus on index trend, liquidity, and sector rotation to shape the next-session t
             
             # 根据 region 设置搜索上下文名称，避免美股搜索被解读为 A 股语境
             market_name = market_names.get(self.region, "大盘")
+            if use_us_feed and not (self.search_service and self.search_service.is_available):
+                search_queries = []
             for query in search_queries:
                 response = self.search_service.search_stock_news(
                     stock_code="market",
@@ -996,15 +1000,12 @@ Focus on index trend, liquidity, and sector rotation to shape the next-session t
                         len(response.results),
                     )
             
-            logger.info(
-                "[Market] %s action=search_market_news status=success count=%d",
-                self._log_context(),
-                len(all_news),
-            )
-            
         except Exception as e:
             logger.error("[Market] %s action=search_market_news status=failed error=%s", self._log_context(), e)
-        
+
+        if use_us_feed and not all_news:
+            all_news = fetch_us_news(self.config.get_effective_news_window_days()).results
+        logger.info("[Market] %s action=search_market_news count=%d", self._log_context(), len(all_news))
         return all_news
     
     def generate_market_review(

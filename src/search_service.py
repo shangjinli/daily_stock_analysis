@@ -2554,7 +2554,7 @@ class SearchService:
                 logger.info("Enabled SearXNG public instance auto-discovery mode")
 
         if not self._providers:
-            logger.warning("No search capability configured; news search will be unavailable")
+            logger.info("No general search provider configured")
 
         # In-memory search result cache: {cache_key: (timestamp, SearchResponse)}
         self._cache: Dict[str, Tuple[float, 'SearchResponse']] = {}
@@ -4956,7 +4956,8 @@ class SearchService:
                             date_str = f" [{r.published_date} · 日期未知·勿作短期催化]"
                     else:
                         date_str = " [日期未知·勿作短期催化]"
-                    lines.append(f"  {i}. {r.title}{date_str}")
+                    source = f"【{r.source}】" if r.source else ""
+                    lines.append(f"  {i}. {source}{r.title}{date_str}")
                     # 如果摘要太短，可能信息量不足
                     snippet = r.snippet[:150] if len(r.snippet) > 20 else r.snippet
                     lines.append(f"     {snippet}...")

@@ -208,6 +208,8 @@ To get started quickly, you need at minimum:
 
 This fork runs **every day at 09:00 Seattle time**, including weekends and market holidays.
 
+The daily workflow enables `ENABLE_US_NEWS_FALLBACK` by default. Set the repository variable to `false` to disable it. Other environments default to off. When the standard US analysis has no recent headlines or the US market review has no news, the fallback queries Yahoo Finance by symbol, then Google News RSS by public company name, ticker or market keywords if no usable items remain. No extra key is needed. The configured freshness window (three days by default) applies to up to four items per ticker and six for the market. RSS provides headlines only. Quotes, cost distribution, social sentiment and research reports depend on separate sources.
+
 To send reports to your own Gmail inbox, store your address and app password in the repository secrets `EMAIL_SENDER` and `EMAIL_PASSWORD`. Leave `EMAIL_RECEIVERS` unset. The workflow keeps reports for 30 days and excludes raw logs from artifacts because they may contain recipient addresses.
 
 ---

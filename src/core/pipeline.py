@@ -54,6 +54,7 @@ from src.report_language import (
     normalize_report_language,
 )
 from src.search_service import SearchService
+from src.services.us_news import fetch_us_news
 from src.analysis_context_pack_prompt import format_analysis_context_pack_prompt_section
 from src.analysis_context_pack_overview import render_analysis_context_pack_overview
 from src.market_phase_summary import MARKET_PHASE_SUMMARY_KEY, render_market_phase_summary
@@ -557,7 +558,7 @@ class StockAnalysisPipeline:
         elif self.search_service.is_available:
             logger.info("Search service enabled")
         else:
-            logger.warning("Search service disabled (search not configured)")
+            logger.info("General search disabled (search not configured)")
 
         # 初始化社交舆情服务（仅美股，可选）
         try:
@@ -1093,24 +1094,30 @@ class StockAnalysisPipeline:
             )
             news_result_count: Optional[int] = None
             self._emit_progress(46, f"{stock_name}：正在检索新闻与舆情")
-            if self.search_service is not None and self.search_service.is_available:
+            use_us_feed = (
+                market == "us" and not is_index and is_us_stock_code(code)
+                and getattr(self.config, "enable_us_news_fallback", False) is True
+            )
+            if self.search_service is not None and (self.search_service.is_available or use_us_feed):
                 logger.info(f"{log_stock_name}({code}) starting multi-dimensional intelligence search...")
 
-                # 检索已发起：此后即使一条都没拿到，也是「执行了但零命中」而非
-                # 「未执行检索」。若停留在 None，搜索源全线失败这一最该提示的场景
-                # 反而不会提示。
+                # 0 表示发起检索但尚无命中，None 仅用于未执行检索。
                 news_result_count = 0
-
-                # 使用多维度搜索（最多5次搜索）
-                # 指数目标：查询 subject 仅用注册表中文名称，不把 canonical code /
-                # 六码机器码带入查询（Story 1.5 V7）。
                 if _is_current_stock_cancelled():
                     return None
-                intel_results = self.search_service.search_comprehensive_intel(
-                    stock_code=("" if is_index else code),
-                    stock_name=stock_name,
-                    max_searches=5
-                )
+                intel_results = {}
+                if self.search_service.is_available:
+                    # 指数只按注册表名称查询，不传机器码。
+                    intel_results = self.search_service.search_comprehensive_intel(
+                        stock_code=("" if is_index else code),
+                        stock_name=stock_name,
+                        max_searches=5
+                    )
+                latest = intel_results.get("latest_news")
+                if use_us_feed and not (latest and latest.success and latest.results):
+                    intel_results["latest_news"] = fetch_us_news(
+                        self.config.get_effective_news_window_days(), code, stock_name
+                    )
                 if _is_current_stock_cancelled():
                     return None
 

@@ -74,6 +74,11 @@ STOCK_NAME_MAP = {
     "688981": "中芯国际",
     # === US stocks ===
     "AAPL": "苹果",
+    "ANT": "Anthropic",
+    "SPCX": "SpaceX",
+    "ORCL": "甲骨文",
+    "CRM": "Salesforce",
+    "SPY": "标普500 ETF",
     "TSLA": "特斯拉",
     "MSFT": "微软",
     "GOOGL": "谷歌A",
@@ -140,6 +145,11 @@ STOCK_NAME_MAP = {
 STOCK_ENGLISH_NAME_MAP: Dict[str, Tuple[str, ...]] = {
     # === US stocks ===
     "AAPL": ("Apple Inc.", "Apple"),
+    "ANT": ("Anthropic, PBC", "Anthropic"),
+    "SPCX": ("Space Exploration Technologies", "SpaceX"),
+    "ORCL": ("Oracle Corporation", "Oracle"),
+    "CRM": ("Salesforce, Inc.", "Salesforce"),
+    "SPY": ("SPDR S&P 500 ETF Trust", "S&P 500"),
     "TSLA": ("Tesla, Inc.", "Tesla"),
     "MSFT": ("Microsoft Corporation", "Microsoft"),
     "GOOGL": ("Alphabet Inc.", "Google"),

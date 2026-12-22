@@ -1482,6 +1482,7 @@ class Config:
     social_sentiment_api_url: str = "https://api.adanos.org"
 
     # === 新闻与分析筛选配置 ===
+    enable_us_news_fallback: bool = False
     news_max_age_days: int = 3   # 新闻最大时效（天）
     news_strategy_profile: str = "short"  # 新闻窗口策略档位：ultra_short/short/medium/long
     news_intel_retention_days: int = 30  # 本地资讯池保留天数
@@ -2433,6 +2434,7 @@ class Config:
             ),
             social_sentiment_api_key=os.getenv('SOCIAL_SENTIMENT_API_KEY') or None,
             social_sentiment_api_url=os.getenv('SOCIAL_SENTIMENT_API_URL', 'https://api.adanos.org').rstrip('/'),
+            enable_us_news_fallback=parse_env_bool(os.getenv('ENABLE_US_NEWS_FALLBACK')),
             news_max_age_days=parse_env_int(os.getenv('NEWS_MAX_AGE_DAYS'), 3, field_name='NEWS_MAX_AGE_DAYS', minimum=1),
             news_strategy_profile=cls._parse_news_strategy_profile(
                 os.getenv('NEWS_STRATEGY_PROFILE', 'short')
@@ -4229,7 +4231,7 @@ class Config:
             ))
 
         # --- Search engine (informational only) ---
-        if not self.has_search_capability_enabled():
+        if not self.has_search_capability_enabled() and not self.enable_us_news_fallback:
             issues.append(ConfigIssue(
                 severity="info",
                 message="未配置搜索引擎能力 (Bocha/MiniMax/Tavily/Brave/SerpAPI/SearXNG)，新闻搜索功能将不可用",
